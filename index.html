@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hybrid Pattern Brain</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: linear-gradient(to right, #0f2027, #203a43, #2c5364);
+            color: #fff;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 500px;
+            margin: 40px auto;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 0 25px rgba(0,0,0,0.6);
+        }
+        h1 {
+            font-size: 22px;
+            text-align: center;
+            margin-bottom: 20px;
+            color: #00ffff;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            border: none;
+            font-size: 16px;
+        }
+        button {
+            width: 100%;
+            padding: 12px;
+            background: #00ffff;
+            color: #000;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        button:hover {
+            background: #00cccc;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            background: rgba(0,255,255,0.1);
+            border-radius: 10px;
+        }
+        canvas {
+            margin-top: 20px;
+            background: rgba(0,0,0,0.1);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Hybrid Pattern Brain 🤖</h1>
+        <input type="text" id="sequence" placeholder="Enter sequence (e.g., 50 100 150 or A1 A2 A3)">
+        <button onclick="analyzeSequence()">Analyze Pattern</button>
+        <div class="result" id="result"></div>
+        <canvas id="chartCanvas" width="400" height="250"></canvas>
+    </div>
+
+<script>
+function isNumber(str) {
+    return !isNaN(str) && str.trim() !== "";
+}
+
+function almostEqual(a, b, tol=1e-9) {
+    return Math.abs(a - b) <= tol;
+}
+
+// ------------------ Math Pattern Check ------------------
+function detectArithmetic(nums) {
+    let diffs = [];
+    for(let i=0; i<nums.length-1; i++) diffs.push(nums[i+1]-nums[i]);
+    if(diffs.every(d => almostEqual(d, diffs[0]))) return diffs[0];
+    return null;
+}
+
+function detectGeometric(nums) {
+    let ratios = [];
+    for(let i=0; i<nums.length-1; i++){
+        if(nums[i]==0) return null;
+        ratios.push(nums[i+1]/nums[i]);
+    }
+    if(ratios.every(r => almostEqual(r, ratios[0]))) return ratios[0];
+    return null;
+}
+
+function detectQuadratic(nums) {
+    let diffs = [];
+    for(let i=0; i<nums.length-1; i++) diffs.push(nums[i+1]-nums[i]);
+    let second = [];
+    for(let i=0; i<diffs.length-1; i++) second.push(diffs[i+1]-diffs[i]);
+    if(second.every(s => almostEqual(s, second[0]))) return second[0];
+    return null;
+}
+
+// ------------------ Polynomial Regression Fallback ------------------
+function regressionPredictNext(nums) {
+    let X = nums.map((_,i)=>i);
+    let y = nums.slice();
+    // Simple linear regression (degree 1) for simplicity
+    let n = X.length;
+    let sumX = X.reduce((a,b)=>a+b,0);
+    let sumY = y.reduce((a,b)=>a+b,0);
+    let sumXY = X.reduce((a,b,i)=>a+b*y[i],0);
+    let sumXX = X.reduce((a,b)=>a+b*b,0);
+    let slope = (n*sumXY - sumX*sumY)/(n*sumXX - sumX*sumX);
+    let intercept = (sumY - slope*sumX)/n;
+    return intercept + slope*(X.length);
+}
+
+// ------------------ Hybrid Brain ------------------
+function hybridPatternBrain(seqArr) {
+    let nums = [];
+    for(let s of seqArr) {
+        if(isNumber(s)) nums.push(parseFloat(s));
+        else return {"error":"Currently only numeric sequences supported on web version"};
+    }
+
+    let aiPred = regressionPredictNext(nums);
+    let mathPred = null;
+    let patternType = "AI Regression";
+
+    // Check math patterns
+    let arith = detectArithmetic(nums);
+    let geom = detectGeometric(nums);
+    let quad = detectQuadratic(nums);
+
+    if(arith!==null){ mathPred = nums[nums.length-1]+arith; patternType="Arithmetic"; }
+    else if(geom!==null){ mathPred = nums[nums.length-1]*geom; patternType="Geometric"; }
+    else if(quad!==null){ 
+        let lastDiff = nums[nums.length-1]-nums[nums.length-2];
+        mathPred = nums[nums.length-1] + lastDiff + quad;
+        patternType="Quadratic (2nd diff)"; 
+    }
+
+    // Choose final prediction
+    let finalPred = aiPred;
+    if(mathPred!==null){
+        if(almostEqual(aiPred, mathPred,0.5)) finalPred=mathPred;
+        else if(Math.abs(mathPred-nums[nums.length-1])%1===0) finalPred=mathPred;
+    }
+
+    // Round if integer sequence
+    if(nums.every(n=>Number.isInteger(n)) && almostEqual(finalPred, Math.round(finalPred),1e-6))
+        finalPred = Math.round(finalPred);
+
+    return {AI_prediction:aiPred, Math_prediction:mathPred, Final_prediction:finalPred, Detected_pattern:patternType, nums:nums};
+}
+
+// ------------------ UI Interaction ------------------
+let chart = null;
+function analyzeSequence(){
+    let seq = document.getElementById("sequence").value.trim().split(/\s+/);
+    let resDiv = document.getElementById("result");
+    if(seq.length<2){ resDiv.innerHTML="<b>Enter at least 2 numbers!</b>"; return; }
+
+    let res = hybridPatternBrain(seq);
+    if(res.error){ resDiv.innerHTML="<b>"+res.error+"</b>"; return; }
+
+    resDiv.innerHTML = `
+        <b>AI Prediction:</b> ${res.AI_prediction.toFixed(2)} <br>
+        <b>Math Prediction:</b> ${res.Math_prediction !== null ? res.Math_prediction : "N/A"} <br>
+        <b>Final Prediction:</b> ${res.Final_prediction} <br>
+        <b>Detected Pattern:</b> ${res.Detected_pattern}
+    `;
+
+    // Graph plotting
+    let labels = res.nums.map((_,i)=>i+1).concat([res.nums.length+1]);
+    let dataPoints = res.nums.slice(); dataPoints.push(res.Final_prediction);
+    if(chart) chart.destroy();
+    let ctx = document.getElementById('chartCanvas').getContext('2d');
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets:[{
+                label: 'Sequence Prediction',
+                data: dataPoints,
+                fill:false,
+                borderColor:'#00ffff',
+                backgroundColor:'#00ffff',
+                tension:0.2
+            }]
+        },
+        options:{scales:{y:{beginAtZero:true}}}
+    });
+}
+</script>
+</body>
+</html>
